@@ -347,6 +347,8 @@ The build accepts only one exact supabase.co origin or http://127.0.0.1:54321 an
 | Detail handshake sender/tab/job/item/status does not match | Return `null` and perform no model, quota, delivery, or platform action |
 | Detail redirects to exact Liepin risk `backurl` on the extension-owned tab | Recover the current lease, report `risk_control`, activate and hand off the tab, and pause before write |
 | Risk route removes the lease hash | Use the same bounded handshake with validated `backurl`; do not broaden sender or origin acceptance |
+| Liepin job description, hidden component, or script mentions verification | Exclude that subtree from page-level risk text. A standalone verification-code label does not establish a challenge |
+| Liepin final preflight sees a login or risk blocker for the current tab/lease | Pause the current item before quota or write-start, activate the exact tab, and clear its queue ownership without closing it |
 | Navigation throttle is still in the future | Persist `waiting_navigation`, show the same countdown, and schedule one queue alarm without opening a tab |
 | Detail resolves before 8 seconds | Delay only tab close until minimum dwell; do not delay risk handoff or pretend this avoids platform controls |
 | Adapter detail has a schema-invalid field | Reject immediately and report `DETAIL_FAILED` with the boundary error |

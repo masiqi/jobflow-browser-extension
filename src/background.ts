@@ -941,6 +941,15 @@ async function processAutomaticDelivery(run: BatchRun, item: BatchItem): Promise
     const latestRun = await getRun();
     if (!latestRun || latestRun.id !== run.id) return;
     const message = error instanceof Error ? error.message : "自动投递失败";
+    if (!writeStarted && error instanceof PreWriteDeliveryError
+      && (error.blockerCode === "risk_control" || error.blockerCode === "login_required")) {
+      const latestItem = latestRun.items[latestRun.currentIndex];
+      if (latestRun.status === "running" && latestItem?.status === "delivery_preflighting"
+        && latestItem.leaseId === tabToClose.leaseId && latestItem.tabId === tabToClose.tabId) {
+        await pauseAutomaticRunBeforeWrite(latestRun, error.blockerCode, message, true);
+      }
+      return;
+    }
     const paused = writeStarted
       ? completeDeliveryPartialAndPause(latestRun, "write_result_unavailable", message, now())
       : pauseCurrentItemBeforeWrite(

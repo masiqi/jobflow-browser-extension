@@ -29,6 +29,26 @@ beforeEach(() => {
 	    <div class="job-intro-container"><div class="paragraph">职位介绍 岗位职责 负责合成智能体平台研发、任务编排和稳定性建设。任职要求 熟悉 TypeScript 与分布式系统。</div></div>`;
 });
 
+it.each([
+  ["职位描述", '<div class="job-intro-container">负责短信验证码与安全验证系统的建设与运维工作。</div>'],
+  ["隐藏组件", '<div style="display: none"><p>访问异常，请完成安全验证</p></div>'],
+  ["页面脚本", '<script type="application/json">{"message":"请输入验证码"}</script>'],
+  ["普通登录入口", '<button>获取验证码</button>']
+])("reports leased detail when verification text only occurs in %s", async (_source, html) => {
+  document.body.insertAdjacentHTML("afterbegin", html);
+  const sendMessage = vi.fn(async () => ({ ok: true, data: false }));
+  vi.stubGlobal("chrome", { runtime: { sendMessage, onMessage: { addListener: vi.fn() } } });
+
+  await import("../src/content/liepin");
+
+  await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+    type: "DETAIL_READY",
+    leaseId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    job: expect.objectContaining({ jobId: "1980000301" })
+  })), { timeout: 500 });
+  expect(sendMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: "DETAIL_FAILED" }));
+});
+
 it("obtains a detail lease by handshake when the detail URL has no hash", async () => {
   history.replaceState(null, "", "https://www.liepin.com/a/1980000301.shtml");
   const sendMessage = vi.fn(async (request: { type: string }) => {

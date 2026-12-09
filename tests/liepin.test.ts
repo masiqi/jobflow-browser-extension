@@ -95,6 +95,18 @@ describe("Liepin list extraction", () => {
     )).toMatchObject({ ok: false, blocker: "job_unavailable", reason: "猎聘职位已暂停招聘或不可用" });
   });
 
+  it("blocks a visible security prompt even when the normal detail and its action remain rendered", () => {
+    document.body.innerHTML = `
+      <main>
+        <h1 class="job-title">合成工程师</h1>
+        <div class="job-intro-container">岗位职责：研发和维护稳定的内部工具及任务调度系统。</div>
+        <button class="btn-main" data-selector="chat-chat" data-jobid="1980000301">聊一聊</button>
+      </main>
+      <div role="dialog"><p>请完成安全<strong>验证</strong></p></div>`;
+    expect(preflightLiepinReviewedSend(document, "https://www.liepin.com/a/1980000301.shtml", "1980000301"))
+      .toMatchObject({ ok: false, blocker: "risk_control" });
+  });
+
   it("preflights exactly one primary reviewed-send action without interacting", () => {
     let clicked = 0;
     document.body.innerHTML = `

@@ -8,6 +8,7 @@ const text = (root: ParentNode, selector: string): string => {
 const LIEPIN_CHAT_SURFACE_TIMEOUT_MS = 15_000;
 const LIEPIN_GREETING_EVIDENCE_TIMEOUT_MS = 15_000;
 const LIEPIN_CLICK_ASSUMPTION_GRACE_MS = 1_000;
+const JOB_DESCRIPTION_REGION = ".job-intro-container, .job-description, .job-detail-content";
 
 export function isLiepinListPage(location: Location = window.location): boolean {
   if (!/(^|\.)liepin\.com$/.test(location.hostname)) return false;
@@ -21,19 +22,39 @@ export function isLiepinDetailPage(location: Location = window.location): boolea
 
 export type LiepinBlockedPage = "login_required" | "risk_control" | "job_unavailable";
 
+function visibleLiepinPageText(root: ParentNode): string {
+  const scope = root instanceof Document ? root.body : root;
+  if (!scope?.ownerDocument) return "";
+  const excluded = `script, style, template, noscript, ${JOB_DESCRIPTION_REGION}`;
+  if (scope instanceof HTMLElement && (scope.closest(excluded) || !isRenderedElement(scope))) return "";
+  const walker = scope.ownerDocument.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+      if (node instanceof HTMLElement && (node.matches(excluded) || !isElementRendered(node))) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_SKIP;
+    }
+  });
+  let value = "";
+  for (let node = walker.nextNode(); node && value.length < 20_000; node = walker.nextNode()) {
+    value += node.textContent?.slice(0, 20_000 - value.length) ?? "";
+  }
+  return value.replace(/\s+/g, " ");
+}
+
 export function detectLiepinBlockedPage(
   root: ParentNode = document,
   pageLocation: Location = window.location
 ): LiepinBlockedPage | null {
-  const source = root instanceof Document ? root.body?.textContent : root.textContent;
-  const value = (source || "").replace(/\s+/g, " ").slice(0, 20_000);
   const unavailableBanner = text(root, ".stop-apply-header");
   if (/(?:该)?职位(?:已)?(?:暂停招聘|停止招聘|下线|过期|不存在)/.test(unavailableBanner)) return "job_unavailable";
   if (root instanceof Document && /安全中心.*风险提示/.test(root.title)) return "risk_control";
   if (pageLocation.hostname === "safe.liepin.com" && /(?:^|\/)(?:intercept|verifysms)(?:\/|$)/i.test(pageLocation.pathname)) {
     return "risk_control";
   }
-  if (/安全验证|拖动滑块|访问异常|操作频繁|验证码|风险验证/.test(value)) return "risk_control";
+  const value = visibleLiepinPageText(root);
+  if (/安全验证|拖动滑块|访问异常|操作频繁|风险验证|请\s*输入\s*(?:短信\s*)?验证码/.test(value)) return "risk_control";
   if (/登录后查看|请先登录|扫码登录|密码登录/.test(value)) return "login_required";
   return null;
 }
@@ -72,17 +93,19 @@ export interface LiepinReviewedSendResult {
 
 const normalizeMessageText = (value: string): string => value.replace(/\s+/g, " ").trim();
 
+function isElementRendered(element: HTMLElement, checkPointerEvents = false): boolean {
+  if (element.hidden || element.getAttribute("aria-hidden") === "true") return false;
+  const style = element.ownerDocument.defaultView?.getComputedStyle(element);
+  return !style || (style.display !== "none"
+    && style.visibility !== "hidden"
+    && style.visibility !== "collapse"
+    && (!checkPointerEvents || style.pointerEvents !== "none"));
+}
+
 function isRenderableElement(element: HTMLElement, checkPointerEvents: boolean): boolean {
   let current: HTMLElement | null = element;
   while (current) {
-    if (current.hidden || current.getAttribute("aria-hidden") === "true") return false;
-    const style = current.ownerDocument.defaultView?.getComputedStyle(current);
-    if (style && (
-      style.display === "none"
-      || style.visibility === "hidden"
-      || style.visibility === "collapse"
-      || checkPointerEvents && style.pointerEvents === "none"
-    )) return false;
+    if (!isElementRendered(current, checkPointerEvents)) return false;
     if (current.parentElement) {
       current = current.parentElement;
       continue;

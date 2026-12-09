@@ -1012,7 +1012,10 @@ describe("batch run persistence", () => {
     expect(backend.markReviewedDeliveryWriteStarted).toHaveBeenCalledOnce();
   });
 
-  it("pauses an automatic batch before quota when final preflight is blocked", async () => {
+  it.each([
+    { blocker: "login_required", reason: "猎聘页面需要登录" },
+    { blocker: "risk_control", reason: "猎聘详情页需要安全验证" }
+  ])("pauses before quota and hands off the original tab on final-preflight $blocker", async ({ blocker, reason }) => {
     const run = automaticRunningBatch("delivery_ready");
     run.items[0]!.draftSha256 = await sourceHash(draft().currentText);
     localData[STORAGE_KEYS.run] = run;
@@ -1026,8 +1029,8 @@ describe("batch run persistence", () => {
       ok: false,
       platformJobId: "1980000401",
       resumeMode: "platform_default",
-      blocker: "login_required",
-      reason: "猎聘页面需要登录"
+      blocker,
+      reason
     });
 
     alarmListener?.({ name: "jobflow:queue", scheduledTime: Date.now() } as chrome.alarms.Alarm);
@@ -1035,13 +1038,18 @@ describe("batch run persistence", () => {
 
     const parsed = batchRunSchema.parse(localData[STORAGE_KEYS.run]);
     expect(parsed.currentIndex).toBe(0);
-    expect(parsed.pauseReason).toContain("猎聘页面需要登录");
+    expect(parsed.pauseReason).toBe(reason);
     expect(parsed.items[0]).toMatchObject({
       status: "blocked",
       blockerPhase: "pre_write",
-      blockerCode: "login_required"
+      blockerCode: blocker
     });
+    expect(parsed.items[0]?.tabId).toBeUndefined();
+    expect(parsed.items[0]?.leaseId).toBeUndefined();
+    expect(chrome.tabs.update).toHaveBeenCalledWith(101, { active: true });
+    expect(chrome.tabs.remove).not.toHaveBeenCalledWith(101);
     expect(backend.reserveReviewedDeliveryQuota).not.toHaveBeenCalled();
+    expect(backend.markReviewedDeliveryWriteStarted).not.toHaveBeenCalled();
   });
 
   it("waits on a persisted owner/platform throttle without redrawing a delay", async () => {
